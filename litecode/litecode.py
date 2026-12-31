@@ -1194,6 +1194,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="Web UI bind host (default: config webui.host or 127.0.0.1)")
     parser.add_argument("--port", type=int, default=None,
                         help="Web UI port (default: config webui.port or 8765)")
+    parser.add_argument("--allow-remote", action="store_true",
+                        help="Allow the Web UI to bind beyond loopback "
+                             "(requires webui.token or LITECODE_WEB_TOKEN)")
     parser.add_argument("--version", action="store_true", help="Print version and exit")
     args = parser.parse_args(argv)
     if args.version:
@@ -1208,10 +1211,12 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(str(exc))
 
     if args.web:  # browser UI (lazy import keeps CLI startup instant)
-        from webui import serve
+        from webui import serve, _resolve_token
         web_cfg = agent.config.get("webui", {})
         return serve(host=args.host or web_cfg.get("host", "127.0.0.1"),
                      port=args.port or int(os.environ.get("PORT") or web_cfg.get("port", 8765)),
+                     auth_token=_resolve_token(web_cfg),
+                     allow_remote=args.allow_remote,
                      agent=agent)
     if args.list_models is not None:
         try:

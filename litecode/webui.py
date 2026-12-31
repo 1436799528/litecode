@@ -18,12 +18,25 @@ tiny JSON endpoints backed by one persistent ``litecode.Agent``:
 Launch:  python litecode.py --web        (or: python webui.py --mock)
 Then open http://127.0.0.1:8765 — binds to localhost by default.
 Slash commands (/gpu, /skills, …) work in chat exactly as in the REPL.
+
+Security (Milestone 1):
+  * Every /api/* request is authenticated when a token is configured
+    (config webui.token or LITECODE_WEB_TOKEN), via
+    ``Authorization: Bearer <token>`` or the ``X-Litecode-Token`` header.
+  * Binding beyond loopback requires ``--allow-remote`` AND a token; the
+    server refuses to start otherwise (``_bind_guard``).
+  * Request bodies are capped at 32 MB; a bad Content-Length is a 400.
+  * Cross-origin POSTs are rejected (Origin check — CSRF defence, not a
+    substitute for the token).
+  * /api/files/read and /api/preview refuse to serve secrets (.env*,
+    .ssh, .aws, *.pem, ...) even inside the workspace.
 """
 from __future__ import annotations
 
 import argparse
 import base64
 import contextlib
+import hmac
 import io
 import json
 import os
@@ -35,6 +48,66 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+
+# -- Security (Milestone 1: secure Web UI) ----------------------------
+# Every /api/* request is authenticated when a token is configured.
+# The token comes from config webui.token or LITECODE_WEB_TOKEN.
+# Binding beyond loopback additionally requires --allow-remote.
+_MAX_REQUEST_BYTES = 32 * 1024 * 1024  # 32 MB (base64 attachments can inflate)
+_LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
+
+# Workspace files that must never be served by /api/files/read or
+# /api/preview even though they live inside the workspace.
+_SENSITIVE_NAME_PARTS = {
+    ".env", ".ssh", ".gnupg", ".aws", ".npmrc", ".netrc", ".docker",
+    ".kube", "credentials",
+}
+_SENSITIVE_SUFFIXES = {".pem", ".key", ".p12", ".pfx"}
+
+
+class _RequestTooLarge(Exception):
+    """Raised when a request body exceeds _MAX_REQUEST_BYTES."""
+
+
+def _is_remote_host(host: str) -> bool:
+    """True when ``host`` binds interfaces other than loopback."""
+    h = (host or "").strip()
+    return h not in _LOOPBACK_HOSTS
+
+
+def _is_sensitive_rel(rel: str) -> bool:
+    """True when a workspace-relative path targets secrets/credentials."""
+    r = str(rel or "").replace("\\", "/").strip("/")
+    if not r:
+        return False
+    parts = [p for p in r.split("/") if p]
+    name = parts[-1].lower()
+    if name in _SENSITIVE_NAME_PARTS or name.startswith(".env"):
+        return True
+    if name.endswith(".env"):
+        return True
+    if name.endswith(tuple(_SENSITIVE_SUFFIXES)):
+        return True
+    return any(p.lower() in _SENSITIVE_NAME_PARTS for p in parts)
+
+
+def _bind_guard(host: str, allow_remote: bool, token: str) -> str | None:
+    """Return an error message when the requested bind is unsafe, else None.
+
+    Rule: default binds to 127.0.0.1. Remote access requires --allow-remote
+    AND a configured authentication token; the token is enforced on every
+    /api/* request by the handler.
+    """
+    if not _is_remote_host(host):
+        return None
+    if not allow_remote:
+        return ("refusing to bind to a non-loopback address: pass --allow-remote "
+                "to explicitly expose the UI, and set webui.token in config.json "
+                "or LITECODE_WEB_TOKEN")
+    if not token:
+        return ("remote access requires an authentication token: set webui.token "
+                "in config.json or the LITECODE_WEB_TOKEN environment variable")
+    return None
 
 ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
@@ -66,6 +139,9 @@ def _make_handler(state):
     index_html = state["index_html"]
     bg_tasks: dict[str, dict] = {}
     bg_lock = threading.Lock()
+    # state keys used by the security layer:
+    #   "auth_token"     -> bearer token required on /api/* (empty = loopback default)
+    #   "allow_remote"   -> True only when --allow-remote was passed for a non-loopback bind
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "LiteCodeWebUI/1.0"
@@ -73,6 +149,47 @@ def _make_handler(state):
         # -- helpers ----------------------------------------------------
         def log_message(self, fmt, *args):  # keep the terminal quiet
             pass
+
+        def _auth_token(self) -> str:
+            return state.get("auth_token") or ""
+
+        def _authorized(self) -> bool:
+            """Centralized auth for every /api/* request.
+
+            Accepts ``Authorization: Bearer <token>`` or the
+            ``X-Litecode-Token`` header. Constant-time comparison.
+            """
+            token = self._auth_token()
+            if not token:
+                return True  # loopback default with no token configured
+            header = self.headers.get("Authorization") or ""
+            if header.lower().startswith("bearer "):
+                candidate = header[7:].strip()
+            else:
+                candidate = (self.headers.get("X-Litecode-Token") or "").strip()
+            return bool(candidate) and hmac.compare_digest(candidate, token)
+
+        def _reject(self, code: int, message: str):
+            self._send_json(code, {"error": message})
+
+        def _origin_ok(self) -> bool:
+            """CSRF defence: reject cross-origin state-changing requests.
+
+            Advisory only — never a substitute for the token check. Browsers
+            always send Origin on cross-origin POSTs; a mismatch is rejected.
+            """
+            origin = (self.headers.get("Origin") or "").strip()
+            if not origin:
+                return True  # non-browser clients (CLI, tests) send no Origin
+            host_header = (self.headers.get("Host") or "").strip()
+            if not host_header:
+                return False
+            origin = origin.rstrip("/")
+            expected_hosts = {host_header, host_header.split(":")[0]}
+            for expected in expected_hosts:
+                if origin in (f"http://{expected}", f"https://{expected}"):
+                    return True
+            return False
 
         def _send(self, code: int, body: bytes, content_type: str,
                   extra_headers: dict | None = None):
@@ -90,15 +207,24 @@ def _make_handler(state):
                        "application/json; charset=utf-8")
 
         def _read_json(self) -> dict:
-            length = int(self.headers.get("Content-Length") or 0)
+            raw_len = self.headers.get("Content-Length")
+            try:
+                length = int(raw_len or 0)
+            except (TypeError, ValueError):
+                raise ValueError("invalid Content-Length header")
             if length <= 0:
                 return {}
+            if length > _MAX_REQUEST_BYTES:
+                raise _RequestTooLarge(
+                    f"request body too large ({length} > {_MAX_REQUEST_BYTES} bytes)")
             raw = self.rfile.read(length)
             return json.loads(raw.decode("utf-8")) if raw else {}
 
         # -- routes -----------------------------------------------------
         def do_GET(self):
             path = urlparse(self.path).path
+            if path.startswith("/api/") and not self._authorized():
+                return self._reject(401, "authentication required")
             if path in ("/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png", "/icon.ico"):
                 f = ROOT / "ui" / path.lstrip("/")
                 if f.is_file():
@@ -174,8 +300,14 @@ def _make_handler(state):
 
         def do_POST(self):
             path = urlparse(self.path).path
+            if path.startswith("/api/") and not self._authorized():
+                return self._reject(401, "authentication required")
+            if path.startswith("/api/") and not self._origin_ok():
+                return self._reject(403, "cross-origin request rejected")
             try:
                 payload = self._read_json()
+            except _RequestTooLarge as exc:
+                return self._send_json(413, {"error": str(exc)})
             except Exception as exc:
                 return self._send_json(400, {"error": f"invalid JSON body: {exc}"})
             if path == "/api/chat":
@@ -380,6 +512,8 @@ def _make_handler(state):
             rel = (qs.get("path") or [""])[0]
             if not rel:
                 return self._send_json(400, {"error": "path is required"})
+            if _is_sensitive_rel(rel):
+                return self._reject(403, "sensitive file is not exposed over the API")
             try:
                 with lock:
                     target = safe_workspace_path(agent.workspace, rel)
@@ -752,6 +886,8 @@ def _make_handler(state):
             from core.workspace import safe_workspace_path
             clean = urlparse(path).path
             rel = clean[len("/api/preview"):].lstrip("/") or "index.html"
+            if _is_sensitive_rel(rel):
+                return self._reject(403, "sensitive file is not exposed over the API")
             try:
                 with lock:
                     target = safe_workspace_path(agent.workspace, rel)
@@ -1192,30 +1328,52 @@ def _make_handler(state):
 
 def make_server(host: str = "127.0.0.1", port: int = 8765,
                 agent=None, workspace: str | Path = ".",
-                provider: str | None = None, mock: bool = False) -> _Server:
-    """Create (but do not start) the UI server. Used by tests too."""
+                provider: str | None = None, mock: bool = False,
+                auth_token: str = "", allow_remote: bool = False) -> _Server:
+    """Create (but do not start) the UI server. Used by tests too.
+
+    ``auth_token`` enables the centralized /api/* token check; ``allow_remote``
+    records that the caller explicitly opted into a non-loopback bind.
+    """
     if agent is None:
         agent = litecode_main.Agent(Path(workspace).expanduser().resolve(),
                                      provider=provider, mock=mock)
     state = {"agent": agent, "lock": threading.Lock(),
-             "index_html": _load_index(), "iot_devices": []}
+             "index_html": _load_index(), "iot_devices": [],
+             "auth_token": auth_token or "", "allow_remote": allow_remote}
     server = _Server((host, port), _make_handler(state))
     server.agent = agent  # type: ignore[attr-defined]
     server.state = state  # type: ignore[attr-defined]
     return server
 
 
-def serve(host: str = "127.0.0.1", port: int = 8765, **agent_kwargs) -> int:
-    server = make_server(host=host, port=port, **agent_kwargs)
+def _resolve_token(cfg: dict | None) -> str:
+    cfg = cfg if isinstance(cfg, dict) else {}
+    return str(cfg.get("token") or os.environ.get("LITECODE_WEB_TOKEN") or "")
+
+
+def serve(host: str = "127.0.0.1", port: int = 8765,
+          auth_token: str = "", allow_remote: bool = False,
+          **agent_kwargs) -> int:
+    # Bind guard: refuse unsafe remote binds before any socket is opened.
+    guard = _bind_guard(host, allow_remote, auth_token)
+    if guard:
+        print(f"ERROR: {guard}")
+        return 2
+    server = make_server(host=host, port=port, auth_token=auth_token,
+                         allow_remote=allow_remote, **agent_kwargs)
     agent = server.agent  # type: ignore[attr-defined]
     bound_host, bound_port = server.server_address[:2]
+    auth_note = ""
+    if auth_token:
+        auth_note = "  [auth token required on /api/*]"
+    elif _is_remote_host(host):
+        auth_note = "  [NO AUTH TOKEN — set webui.token or LITECODE_WEB_TOKEN]"
     print(f"LiteCode web UI: http://{bound_host}:{bound_port}  "
           f"[{litecode_main.safety_guard.get_mode()}]  "
           f"provider={agent.router.provider}  "
-          f"keys: {', '.join(agent.router.available_providers()) or 'none (mock / set a free key)'}")
-    if host not in ("127.0.0.1", "localhost", "::1"):
-        print("WARNING: bound beyond localhost — anyone who can reach this "
-              "host can drive the agent. Use only on networks you trust.")
+          f"keys: {', '.join(agent.router.available_providers()) or 'none (mock / set a free key)'}"
+          f"{auth_note}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -1234,9 +1392,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", choices=["gemini", "openrouter", "groq", "mock"])
     parser.add_argument("--mock", action="store_true",
                         help="Offline mock provider (no API key needed)")
+    parser.add_argument("--allow-remote", action="store_true",
+                        help="Allow binding beyond loopback (requires a token)")
     args = parser.parse_args(argv)
-    return serve(host=args.host, port=args.port, workspace=args.workspace,
-                 provider=args.model, mock=args.mock)
+    cfg = {}
+    try:
+        cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8")).get("webui", {})
+    except (OSError, ValueError):
+        cfg = {}
+    return serve(host=args.host, port=args.port,
+                 auth_token=_resolve_token(cfg),
+                 allow_remote=args.allow_remote,
+                 workspace=args.workspace, provider=args.model, mock=args.mock)
 
 
 if __name__ == "__main__":

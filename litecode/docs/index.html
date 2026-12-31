@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiteCode — ultra-light coding agent workstation</title>
+<style>
+  :root{--bg:#171512;--panel:#201e1b;--border:#2a2723;--text:#eae7e1;--dim:#a39d93;--clay:#d97757}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.6}
+  .wrap{max-width:880px;margin:0 auto;padding:48px 20px 80px}
+  .star{color:var(--clay);font-size:44px;line-height:1}
+  h1{font-size:40px;margin:8px 0 4px}
+  .tag{color:var(--dim);font-size:18px;max-width:640px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:22px 24px;margin:22px 0}
+  h2{margin:0 0 10px;font-size:20px}
+  ol,ul{margin:8px 0;padding-left:22px;color:var(--dim)}
+  code{background:#262320;border:1px solid var(--border);border-radius:6px;padding:1px 6px;color:var(--text);font-size:13px}
+  pre{background:#121110;border:1px solid var(--border);border-radius:10px;padding:14px 16px;overflow:auto}
+  pre code{background:none;border:none;padding:0}
+  .btn{display:inline-block;background:var(--clay);color:#171512;font-weight:650;text-decoration:none;border-radius:999px;padding:10px 20px;margin:6px 8px 0 0}
+  .btn.ghost{background:transparent;color:var(--clay);border:1px solid var(--clay)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+  .grid .card{margin:0}
+  .grid p{color:var(--dim);margin:6px 0 0;font-size:14px}
+  footer{color:var(--dim);font-size:13px;margin-top:36px}
+  a{color:var(--clay)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="star">✳</div>
+  <h1>LiteCode</h1>
+  <p class="tag">An ultra-light, Claude Code-style autonomous coding agent and workstation
+  that runs comfortably on a low-spec laptop — pure-Python stdlib server, free AI models
+  with automatic failover, and heavy GPU renders offloaded to free Google Colab.</p>
+  <p>
+    <a class="btn" href="#install">Install in 3 steps</a>
+    <a class="btn ghost" href="#deploy">Deploy</a>
+  </p>
+
+  <div class="card" id="install">
+    <h2>Install (Windows, ~2 minutes)</h2>
+    <ol>
+      <li>Download this repository as a ZIP (or <code>git clone</code>) and unzip it — e.g. <code>Desktop\litecode</code>.</li>
+      <li>Create a <code>.env</code> file in that folder with your free API key, e.g. <code>OPENROUTER_API_KEY=…</code> (free keys at openrouter.ai). Never commit this file — it is git-ignored.</li>
+      <li>Double-click <code>update-litecode.bat</code> (or run the paste-block in <code>START-HERE.txt</code>), then open <code>http://127.0.0.1:8765</code>.</li>
+    </ol>
+    <p>Prefer a terminal? In the project folder run:</p>
+    <pre><code>python litecode.py --web</code></pre>
+    <p>Then install the browser app from the address bar (PWA) or use the
+    <b>LiteCode</b> desktop shortcut the paste-block creates — one double-click from desktop.</p>
+  </div>
+
+  <div class="grid">
+    <div class="card"><h2>Auto / Manual permissions</h2>
+      <p>Two modes only. <b>Auto</b> acts directly with no prompts (writes confined to the workspace).
+      <b>Manual</b> pauses every non-read-only tool for your approval in the Approvals panel.</p></div>
+    <div class="card"><h2>Free models, BYOM</h2>
+      <p>Gemini, OpenRouter <code>:free</code>, Groq, OpenCode Zen, FreeLLMAPI, local Ollama/LM Studio —
+      plus your own OpenAI-compatible providers. Live model catalogs, automatic failover.</p></div>
+    <div class="card"><h2>Workstation UI</h2>
+      <p>Claude Desktop-clean chat, slide-over editor sheet, file tree, terminal drawer,
+      checkpoints, diffs, approvals, browser preview, sessions that save automatically.</p></div>
+    <div class="card"><h2>Cloud offload</h2>
+      <p>Heavy renders go to a <b>free Google Colab T4</b> via the Drive notebook workflow —
+      your laptop never blocks on GPU work.</p></div>
+    <div class="card"><h2>IoT + speech + skills</h2>
+      <p>SQLite IoT hub (MQTT/Modbus/sensors/rules), ElevenLabs speech, portable skills,
+      attachments, mentions, todos and project memory.</p></div>
+    <div class="card"><h2>Ultra-light</h2>
+      <p>Stdlib-only hot path, zero install beyond Python 3.10+. No Electron, no Docker daemon,
+      no heavy dependencies — instant start on 8 GB RAM machines.</p></div>
+  </div>
+
+  <div class="card" id="deploy">
+    <h2>Deploy</h2>
+    <ul>
+      <li><b>This page</b> is served by GitHub Pages from the <code>docs/</code> folder.</li>
+      <li><b>The full app</b> is a long-lived Python server: the repo ships a <code>Dockerfile</code> and <code>render.yaml</code> blueprint — on Render, create a Web Service from this repo (Blueprint), add your API keys as env vars, and deploy. The server reads <code>$PORT</code> automatically.</li>
+      <li>Self-host anywhere: <code>python litecode.py --web --host 0.0.0.0</code></li>
+    </ul>
+  </div>
+
+  <footer>LiteCode · MIT licensed · Keys live only in your local <code>.env</code> (git-ignored, docker-ignored, never in releases).</footer>
+</div>
+</body>
+</html>

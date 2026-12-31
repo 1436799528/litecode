@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+out/
+.remotion/
+/render_colab.ipynb
+.env
+iot_telemetry.db
+iot_telemetry.db-*
+
+.litecode/
+PASTE-SETUP.txt
+*.zip

@@ -1,0 +1,14 @@
+# LiteCode — deliberately minimal. The core agent loop runs on the
+# Python standard library alone; these packages only improve the UX
+# (rich UI, prompt_toolkit input) or form an optional SDK fast-path.
+# Everything degrades gracefully if a package is missing.
+rich>=13.0
+prompt_toolkit>=3.0
+google-genai>=1.0
+openai>=1.0
+requests>=2.31
+beautifulsoup4>=4.12
+# Optional IoT hardware transports — MQTT, Modbus TCP/RTU, discovery and
+# telemetry storage are stdlib-only; install these only for USB/BLE gear:
+# pyserial>=3.5
+# bleak>=0.22

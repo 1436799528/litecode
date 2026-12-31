@@ -1,0 +1,109 @@
+{
+  "default_provider": "gemini",
+  "fallback_order": ["gemini", "opencode", "openrouter", "groq", "freellmapi"],
+  "providers": {
+    "gemini": {
+      "model": "gemini-2.5-flash",
+      "api_key_env": "GEMINI_API_KEY",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai"
+    },
+    "openrouter": {
+      "model": "openrouter/free",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "base_url": "https://openrouter.ai/api/v1"
+    },
+    "groq": {
+      "model": "llama-3.3-70b-versatile",
+      "api_key_env": "GROQ_API_KEY",
+      "base_url": "https://api.groq.com/openai/v1"
+    },
+    "opencode": {
+      "model": "big-pickle",
+      "model_env": "OPENCODE_MODEL",
+      "base_url": "https://opencode.ai/zen/v1",
+      "api_key_env": "OPENCODE_API_KEY",
+      "protocol": "openai"
+    },
+    "freellmapi": {
+      "model": "auto/coding:free",
+      "model_env": "FREELLMAPI_MODEL",
+      "default_model": "auto/coding:free",
+      "base_url": "https://www.freeai.com/api/v1",
+      "base_url_env": "FREELLMAPI_BASE_URL",
+      "default_base_url": "https://www.freeai.com/api/v1",
+      "api_key_env": "FREELLMAPI_API_KEY",
+      "protocol": "openai"
+    },
+    "openai": {
+      "model": "gpt-4o-mini",
+      "model_env": "OPENAI_MODEL",
+      "default_model": "gpt-4o-mini",
+      "base_url": "https://api.openai.com/v1",
+      "base_url_env": "OPENAI_BASE_URL",
+      "default_base_url": "https://api.openai.com/v1",
+      "api_key_env": "OPENAI_API_KEY",
+      "protocol": "openai"
+    },
+    "anthropic": {
+      "model": "claude-sonnet-4-5",
+      "model_env": "ANTHROPIC_MODEL",
+      "default_model": "claude-sonnet-4-5",
+      "base_url": "https://api.anthropic.com/v1",
+      "base_url_env": "ANTHROPIC_BASE_URL",
+      "default_base_url": "https://api.anthropic.com/v1",
+      "api_key_env": "ANTHROPIC_API_KEY",
+      "protocol": "anthropic",
+      "max_tokens": 4096
+    },
+    "ollama": {
+      "model": "llama3.1",
+      "model_env": "OLLAMA_MODEL",
+      "default_model": "llama3.1",
+      "base_url": "http://localhost:11434/v1",
+      "base_url_env": "OLLAMA_BASE_URL",
+      "default_base_url": "http://localhost:11434/v1",
+      "api_key_env": "OLLAMA_API_KEY",
+      "requires_key": false,
+      "protocol": "openai"
+    },
+    "lmstudio": {
+      "model": "local-model",
+      "model_env": "LMSTUDIO_MODEL",
+      "default_model": "local-model",
+      "base_url": "http://localhost:1234/v1",
+      "base_url_env": "LMSTUDIO_BASE_URL",
+      "default_base_url": "http://localhost:1234/v1",
+      "api_key_env": "LMSTUDIO_API_KEY",
+      "requires_key": false,
+      "protocol": "openai"
+    }
+  },
+  "safety": {
+    "block_heavy_without_gpu": true
+  },
+  "agent": {
+    "max_iterations": 12,
+    "temperature": 0.2,
+    "retry_delay_seconds": 2,
+    "request_timeout_seconds": 60
+  },
+  "webui": {
+    "host": "127.0.0.1",
+    "port": 8765
+  },
+  "iot": {
+    "mqtt_host": "127.0.0.1",
+    "mqtt_port": 1883,
+    "database": "iot_telemetry.db",
+    "rules_file": "iot_rules.json",
+    "discovery_timeout_seconds": 0.7,
+    "poll_timeout_seconds": 3.0
+  },
+  "elevenlabs": {
+    "api_key_env": "ELEVENLABS_API_KEY",
+    "base_url": "https://api.elevenlabs.io/v1",
+    "default_voice_id": "CwhRBWXzGAHq8TQ4Fs17",
+    "default_voice_id_env": "ELEVENLABS_VOICE_ID",
+    "default_model_id": "eleven_multilingual_v2"
+  }
+}

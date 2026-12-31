@@ -1,0 +1,157 @@
+LITECODE - RUN IT ON YOUR WINDOWS PC + KEEP IT UPDATED
+========================================================
+
+THE SHORT VERSION
+  First time:  download litecode-update.zip from the LiteCode folder
+               in YOUR Google Drive, unzip it, add your API key file,
+               double-click update-litecode.bat, open the browser page.
+  Every update after that: close the server black window, double-click
+               update-litecode.bat, refresh the browser page. Done.
+  Changes made in the Arena workspace here reach your PC through that
+  one double-click. Your API keys (.env) and saved chats are never
+  overwritten by an update.
+
+
+PASTE-AND-GO (setup + run in one paste, PowerShell)
+----------------------------------------------------
+Open PowerShell, select ONLY the lines between the markers below
+(not the marker lines themselves), press Ctrl+V to paste, Enter.
+Then: Notepad opens -> replace PASTE-YOUR-KEY-HERE with your free
+OpenRouter key -> Ctrl+S -> close Notepad -> server starts itself.
+Close Notepad WITHOUT editing if your key is already in .env.
+After that, open http://127.0.0.1:8765 in your browser. Keep the
+PowerShell window open while using LiteCode; Ctrl+C stops it.
+Running the same paste again later = update + start.
+
+----- BEGIN PASTE -----
+cd "$env:USERPROFILE\Desktop"
+curl.exe -L --fail -o litecode-update.zip "https://drive.google.com/uc?export=download&id=1z9fekUv_0IdQqsv8DlP0B7euBh1cAeYQ"
+Expand-Archive -LiteralPath .\litecode-update.zip -DestinationPath . -Force
+cd "$env:USERPROFILE\Desktop\litecode"
+if (-not (Test-Path .env)) { "OPENROUTER_API_KEY=PASTE-YOUR-KEY-HERE" | Out-File -Encoding ascii .env }
+$s=(New-Object -ComObject WScript.Shell).CreateShortcut("$env:USERPROFILE\Desktop\LiteCode.lnk"); $s.TargetPath="$env:USERPROFILE\Desktop\litecode\run-litecode.bat"; $s.WorkingDirectory="$env:USERPROFILE\Desktop\litecode"; $s.IconLocation="$env:USERPROFILE\Desktop\litecode\ui\icon.ico,0"; $s.Description="LiteCode workstation"; $s.Save()
+Start-Process notepad .env -Wait
+python litecode.py --web
+----- END PASTE -----
+
+
+PART 1 - FIRST-TIME SETUP (no typing needed)
+--------------------------------------------
+1. Open your Google Drive in the browser and go to the folder
+   named:  LiteCode
+2. Download the file:  litecode-update.zip
+3. Unzip it. You get a folder named:  litecode
+   Move/keep that folder somewhere simple, for example:
+      C:\Users\HP\Desktop\litecode
+   (All files must stay together inside that one litecode folder.)
+4. Add your API key (one time):
+   - Inside the litecode folder, create a file named exactly:  .env
+   - Easiest: open Notepad, type a line like the example below, then
+     File -> Save As -> into the litecode folder -> name: .env ->
+     "Save as type": All Files (*.*)
+   - Example line (replace with YOUR key; get a free one at
+     openrouter.ai):
+         OPENROUTER_API_KEY=paste-your-openrouter-key-here
+   - Optional extra lines, only if you have those keys:
+         GEMINI_API_KEY=paste-your-gemini-key-here
+         GROQ_API_KEY=paste-your-groq-key-here
+         FREELLMAPI_API_KEY=paste-your-freellmapi-key-here
+         ELEVENLABS_API_KEY=paste-your-elevenlabs-key-here
+   - NEVER paste your keys into any chat. They only go in .env.
+5. Double-click:  update-litecode.bat
+   (It checks Drive for the newest build, applies it, then starts
+    the server. Takes a few seconds.)
+6. If Windows asks about the firewall, click Allow.
+7. In your browser open:
+       http://127.0.0.1:8765
+   At the bottom of the chat box: [Auto|Manual] [provider] [model].
+   Providers show only if they have a key in .env. Pick one, pick a
+   model, type your message. That is the working app.
+8. The black server window must stay open while you use LiteCode.
+   Close it (or Ctrl+C) to stop.
+
+
+PART 2 - IF YOU PREFER TYPING IN POWERSHELL (exact inputs)
+----------------------------------------------------------
+WARNING: type these by hand. Do NOT copy-paste filenames from chat
+messages - copy-paste can drag in stray brackets like
+[litecode.py](http://litecode.py) and then nothing runs.
+
+Open PowerShell (Start menu -> type: powershell -> Enter), then type
+each line and press Enter:
+
+  cd C:\Users\HP\Desktop\litecode
+  python litecode.py --web
+
+(Adjust the folder path to wherever your litecode folder really is.)
+Then open http://127.0.0.1:8765 in your browser.
+Stop the server with Ctrl+C in the PowerShell window.
+
+
+PART 3 - UPDATING (how changes made HERE reach YOUR PC)
+--------------------------------------------------------
+Every change made in the Arena workspace is packaged into
+litecode-update.zip and placed in the LiteCode folder in your
+Google Drive. On your PC:
+
+1. Close the LiteCode server black window if it is open.
+2. Double-click update-litecode.bat inside your litecode folder.
+3. It downloads the newest zip, compares build stamps, and only
+   copies files if the build is newer. Your .env keys, saved
+   chats (.litecode) and IoT data are NOT in the zip and are
+   never overwritten.
+4. It then starts the server. Refresh http://127.0.0.1:8765 in
+   your browser (Ctrl+R). You are now on the newest code.
+
+
+TROUBLESHOOTING
+- Browser page will not load: the black server window is closed.
+  Double-click update-litecode.bat (or run-litecode.bat) and leave
+  the black window open, then reload the browser page.
+- "can't open file ... No such file or directory": you typed a
+  command with stray brackets (copied from chat) or from the wrong
+  folder. Use the .bat files instead - they always start from
+  their own folder. Keep each .bat inside the litecode folder.
+- No models in the model box: that provider has no key in .env or
+  the key is wrong. Fix .env, restart via the .bat, reload page.
+- Port 8765 already in use: another LiteCode server window is
+  already running - just use it, or close extra black windows.
+- Update says download failed: check internet, then run
+  update-litecode.bat again.
+
+
+APP + GITHUB + DEPLOY
+---------------------
+Desktop app: the paste block above also creates a "LiteCode"
+shortcut on your Desktop — double-click it any time to start
+LiteCode and open the app (the launcher also opens your browser
+automatically a few seconds after starting). In the browser you
+can also use the address-bar install icon to install LiteCode as
+a standalone app window with its own icon.
+
+Push this folder to GitHub (one time):
+ 1. On github.com: New repository -> name: litecode -> Create
+    WITHOUT adding a README (leave the repo empty).
+ 2. In PowerShell, inside your litecode folder, TYPE these by
+    hand (replace YOURNAME with your GitHub username):
+       git init
+       git add .
+       git commit -m "LiteCode workstation"
+       git branch -M main
+       git remote add origin https://github.com/YOURNAME/litecode.git
+       git push -u origin main
+    (Needs Git for Windows from git-scm.com if "git" is not
+     recognised. Your .env keys are git-ignored and never pushed.)
+ 3. Later updates: double-click update-litecode.bat as usual.
+    To also keep GitHub current:  git add .  then
+       git commit -m "update"  then  git push
+
+Deploy:
+ - GitHub Pages (the docs page in docs/): repo Settings ->
+   Pages -> Deploy from a branch -> branch main, folder /docs
+   -> Save. Live at https://YOURNAME.github.io/litecode/
+ - Full app hosting (Render, free tier): render.com -> New ->
+   Blueprint -> pick this repo -> add env vars OPENROUTER_API_KEY
+   (and any other keys) -> Deploy. The included Dockerfile and
+   render.yaml handle the rest; the server reads the PORT the
+   host provides.

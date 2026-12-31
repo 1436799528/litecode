@@ -1,0 +1,32 @@
+{
+  "rules": [
+    {
+      "name": "room-too-hot",
+      "device": "*",
+      "metric": "temperature",
+      "operator": ">",
+      "threshold": 35,
+      "action": "log",
+      "cooldown_seconds": 300
+    },
+    {
+      "name": "soil-too-dry",
+      "device": "*",
+      "metric": "soil_moisture",
+      "operator": "<",
+      "threshold": 25,
+      "action": "log",
+      "cooldown_seconds": 1800
+    },
+    {
+      "name": "gas-warning",
+      "device": "*",
+      "metric": "gas",
+      "operator": ">",
+      "threshold": 400,
+      "action": "webhook",
+      "action_target": "https://example.invalid/hooks/litecode-alert",
+      "cooldown_seconds": 60
+    }
+  ]
+}

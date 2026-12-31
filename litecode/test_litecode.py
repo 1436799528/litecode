@@ -351,6 +351,131 @@ def test_webui() -> None:
         thread.join(timeout=5)
 
 
+def test_webui_security() -> None:
+    """Milestone 1 (S1): token auth on every /api endpoint, bind guard,
+    body cap, and sensitive-file blocking."""
+    import threading
+    import urllib.error
+    import urllib.request
+
+    import litecode as litecode_main  # noqa: PLC0415
+    import webui  # noqa: PLC0415
+
+    token = "test-token-123"
+    agent = litecode_main.Agent(ROOT, mock=True)
+    server = webui.make_server(host="127.0.0.1", port=0, agent=agent,
+                               auth_token=token)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+
+    def get(path, headers=None):
+        req = urllib.request.Request(base + path, headers=headers or {})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return resp.status, resp.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.read()
+
+    def post(path, payload, headers=None):
+        hdrs = {"Content-Type": "application/json"}
+        hdrs.update(headers or {})
+        req = urllib.request.Request(
+            base + path, data=json.dumps(payload).encode("utf-8"),
+            headers=hdrs, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.loads(exc.read().decode("utf-8"))
+
+    auth = {"Authorization": f"Bearer {token}"}
+    alt = {"X-Litecode-Token": token}
+    try:
+        # 1. Every /api endpoint requires the token (no auth -> 401)
+        for path in ("/api/status", "/api/files/tree", "/api/git",
+                     "/api/providers", "/api/workspace", "/api/sessions",
+                     "/api/checkpoints", "/api/approvals", "/api/tasks",
+                     "/api/mcp", "/api/skills", "/api/todos",
+                     "/api/memory", "/api/mentions?q=x", "/api/browse"):
+            code, _ = get(path)
+            check(f"webui security: {path} requires auth (401)", code == 401,
+                  f"got {code}")
+
+        # 2. Wrong / missing token rejected; valid token accepted
+        code, _ = get("/api/status", headers={"Authorization": "Bearer wrong"})
+        check("webui security: wrong token rejected", code == 401)
+        code, body = get("/api/status", headers=auth)
+        check("webui security: bearer token accepted",
+              code == 200 and json.loads(body)["provider"] == "mock")
+        code, body = get("/api/status", headers=alt)
+        check("webui security: X-Litecode-Token header accepted",
+              code == 200)
+
+        # 3. POST endpoints require the token too
+        code, _ = post("/api/chat", {"message": "hi"})
+        check("webui security: /api/chat requires auth", code == 401)
+        code, _ = post("/api/model", {"provider": "mock"}, headers=auth)
+        check("webui security: /api/model accepts token", code == 200)
+
+        # 4. Origin check: cross-origin POST is rejected (CSRF defence)
+        code, _ = post("/api/model", {"provider": "mock"},
+                       headers={**auth, "Origin": "http://evil.example.com"})
+        check("webui security: cross-origin POST rejected", code == 403)
+        code, _ = post("/api/model", {"provider": "mock"},
+                       headers={**auth, "Origin": base})
+        check("webui security: same-origin POST accepted", code == 200)
+
+        # 5. Body-size cap: oversized Content-Length -> 413
+        import socket
+        port = server.server_address[1]
+        raw = (f"POST /api/chat HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+               f"Content-Length: {webui._MAX_REQUEST_BYTES + 1}\r\n"
+               f"Authorization: Bearer {token}\r\n"
+               f"Content-Type: application/json\r\n"
+               f"Connection: close\r\n\r\nx").encode("utf-8")
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+            sock.sendall(raw)
+            resp_bytes = b""
+            while b"\r\n\r\n" not in resp_bytes:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                resp_bytes += chunk
+        status_line = resp_bytes.split(b"\r\n", 1)[0].decode("utf-8", "replace")
+        check("webui security: oversized body rejected (413)",
+              "413" in status_line, f"got {status_line}")
+
+        # 6. Sensitive files are not exposed by read or preview
+        with open(ROOT / ".env", "w", encoding="utf-8") as fh:
+            fh.write("SECRET=1\n")
+        try:
+            code, _ = get("/api/files/read?path=.env", headers=auth)
+            check("webui security: /api/files/read blocks .env", code == 403)
+            code, _ = get("/api/preview/.env", headers=auth)
+            check("webui security: /api/preview blocks .env", code == 403)
+            code, _ = get("/api/files/read?path=test_litecode.py",
+                          headers=auth)
+            check("webui security: /api/files/read allows normal files",
+                  code == 200)
+        finally:
+            (ROOT / ".env").unlink(missing_ok=True)
+
+        # 7. Bind guard: non-loopback without allow-remote/token is refused
+        check("webui security: non-loopback without allow-remote refused",
+              webui._bind_guard("0.0.0.0", False, token) is not None)
+        check("webui security: non-loopback without token refused",
+              webui._bind_guard("0.0.0.0", True, "") is not None)
+        check("webui security: non-loopback with allow-remote + token ok",
+              webui._bind_guard("0.0.0.0", True, token) is None)
+        check("webui security: loopback needs no guard",
+              webui._bind_guard("127.0.0.1", False, "") is None)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def test_iot_and_speed() -> None:
     import socket
     import struct
